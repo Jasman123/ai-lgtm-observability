@@ -1,0 +1,11 @@
+apiVersion: 1
+
+datasources:
+ - name: prometheus-demo
+   type: prometheus
+   access: proxy
+   url: https://prometheus.demo.do.prometheus.io
+   isDefault: True
+   editable: false
+   jsonData:
+    httpMethod: POST
