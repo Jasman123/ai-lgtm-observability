@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from app.api import demo, health
 from app.config import get_settings
 from app.core.logging import configure_logging
-from app.middleware.reqeuest_context import RequestContextMiddleware
+from app.middleware.request_context import RequestContextMiddleware
 
 
 @asynccontextmanager
