@@ -1,0 +1,69 @@
+// Grafana Alloy — collects Docker container logs and ships them to Loki.
+// This replaces Promtail (Alloy is its supported successor).
+// Config syntax docs: https://grafana.com/docs/alloy/latest/
+
+// 1. Discover running Docker containers via the Docker socket.
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+// 2. Relabel the discovered targets: keep only this compose project's
+//    containers, and set friendly "container" and "job" labels.
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "ai-lgtm-observability"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    target_label = "job"
+    replacement  = "docker"
+  }
+}
+
+// 3. Tail the logs of the relabeled containers and forward them to the
+//    processing stage.
+loki.source.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.relabel.containers.output
+  forward_to       = [loki.process.parse.receiver]
+  refresh_interval = "5s"
+}
+
+// 4. Parse the app's structured JSON logs and promote a few low-cardinality
+//    fields to labels. Non-JSON lines (Loki/Grafana/Alloy's own logs) pass
+//    through untouched.
+loki.process "parse" {
+  stage.json {
+    expressions = {
+      level   = "level",
+      service = "service",
+      env     = "env",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level   = "",
+      service = "",
+      env     = "",
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+// 5. Write everything to Loki.
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
